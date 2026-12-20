@@ -1,0 +1,1086 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#1c1d20">
+  <title>Daywell — personal dashboard</title>
+  <style>
+  :root {
+    color-scheme: dark;
+    --bg: #171617;
+    --surface: #242122;
+    --surface-2: #332d2e;
+    --line: rgba(247,235,230,.11);
+    --line-strong: rgba(247,235,230,.21);
+    --text: #f6f1ed;
+    --muted: #c1b6b4;
+    --quiet: #9e9292;
+    --accent: #f04450;
+    --accent-light: #ff8587;
+    --accent-soft: rgba(240,68,80,.20);
+    --radius: 18px;
+    font-family: "Avenir Next", "SF Pro Rounded", Avenir, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; min-height: 100%; background: var(--bg); color: var(--text); }
+  body {
+    min-height: 100vh;
+    -webkit-font-smoothing: antialiased;
+    padding: max(10px, env(safe-area-inset-top)) max(20px, env(safe-area-inset-right)) max(16px, env(safe-area-inset-bottom)) max(20px, env(safe-area-inset-left));
+  }
+  button, input, textarea, select { font: inherit; }
+  button { color: inherit; }
+  .app-shell { position: relative; z-index: 2; width: min(1440px, 100%); margin: 0 auto; min-height: calc(100vh - 26px); display: flex; flex-direction: column; }
+  .topbar { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; min-height: 58px; position: relative; z-index: 5; }
+  .nav { --nav-index: 0; position: relative; display: grid; grid-template-columns: repeat(4, 1fr); align-items: center; width: min(450px, 58vw); padding: 4px; gap: 2px; border: 1px solid var(--line); border-radius: 14px; background: #272223; }
+  .nav-indicator { position: absolute; z-index: 0; top: 4px; bottom: 4px; left: 4px; width: calc((100% - 8px) / 4); border-radius: 10px; background: #453639; box-shadow: inset 0 1px rgba(255,255,255,.07); transform: translateX(calc(var(--nav-index) * 100%)); transition: transform .28s cubic-bezier(.2,.8,.2,1); }
+  .nav button { z-index: 1; min-width: 0; min-height: 36px; border: 0; border-radius: 10px; background: transparent; color: #99999d; cursor: pointer; font-size: 13px; font-weight: 540; transition: color .2s ease; }
+  .nav button.active { color: #fff; }
+  .top-actions { display: flex; justify-content: flex-end; align-items: center; }
+  .icon-button { width: 38px; height: 38px; display: grid; place-items: center; border-radius: 12px; border: 1px solid var(--line); background: rgba(255,255,255,.025); color: #c8c5c5; cursor: pointer; transition: background .2s ease, color .2s ease, border-color .2s ease; -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
+  #settings-open { width: 40px; height: 40px; border-radius: 50%; background: linear-gradient(145deg, #443639, #2d2628); border-color: rgba(255,255,255,.11); box-shadow: 0 2px 8px rgba(0,0,0,.17), inset 0 1px rgba(255,255,255,.06); }
+  .icon-button:hover { color: white; border-color: var(--line-strong); background: rgba(255,255,255,.04); }
+  main { flex: 1; min-height: 0; }
+  .view { display: none; }
+  .view.active { display: block; animation: viewSlide .28s cubic-bezier(.2,.75,.25,1) both; }
+  @keyframes viewSlide { from { opacity: 0; transform: translateX(var(--view-shift, 7px)); } to { opacity: 1; transform: translateX(0); } }
+  @keyframes arrive { from { opacity: 0; transform: translateY(5px); } to { opacity: 1; transform: translateY(0); } }
+  .eyebrow { color: var(--accent-light); font-size: 10px; letter-spacing: .08em; font-weight: 650; }
+  .soft-button, .primary-button { border: 1px solid var(--line-strong); background: rgba(255,255,255,.035); color: #dedbd9; border-radius: 11px; padding: 9px 13px; font-size: 11px; cursor: pointer; transition: background .2s ease, border-color .2s ease, transform .2s ease; }
+  .soft-button:hover { background: rgba(255,255,255,.075); }
+  .soft-button.accent, .primary-button { border-color: rgba(203,115,117,.35); background: var(--accent); color: #24191a; font-weight: 650; }
+  .soft-button.accent:hover, .primary-button:hover { background: #db8886; }
+  .field { min-width: 0; width: 100%; background: rgba(12,13,15,.22); color: var(--text); border: 1px solid var(--line); border-radius: 11px; outline: none; padding: 10px 12px; font-size: 13px; transition: border-color .2s ease, background .2s ease; }
+  .field::placeholder { color: #74747a; }
+  .field:focus { border-color: rgba(203,115,117,.58); background: rgba(12,13,15,.34); }
+  .date-input { color-scheme: dark; border: 1px solid var(--line); background: rgba(255,255,255,.035); color: #c8c5c3; border-radius: 10px; padding: 8px 10px; font-size: 11px; outline: none; }
+
+  /* Home — one quiet progress line, with reminders drifting behind it. */
+  .home-stage { height: min(66vh, 590px); min-height: 420px; position: relative; overflow: hidden; }
+  .reminder-cloud { position: absolute; inset: 0; pointer-events: none; }
+  .reminder { position: absolute; display: block; max-width: 17%; color: #c5bfbd; font-size: clamp(11px, 1.02vw, 13px); line-height: 1.4; font-weight: 450; letter-spacing: -.02em; opacity: .37; white-space: normal; overflow-wrap: anywhere; transform: rotate(var(--tilt, 0deg)); animation: reminderDrift var(--duration, 12s) ease-in-out var(--delay, 0s) infinite alternate; }
+  @keyframes reminderDrift { from { translate: 0 0; rotate: 0deg; opacity: .30; } to { translate: 0 -7px; rotate: .7deg; opacity: .49; } }
+  .vacation-center { position: absolute; left: 50%; top: 49%; transform: translate(-50%, -50%); width: min(860px, 76%); text-align: center; padding: 15px 0; }
+  .home-title { margin: 0 0 27px; color: #f2eeeb; font-size: clamp(30px, 3.5vw, 45px); line-height: 1.12; font-weight: 620; letter-spacing: -.055em; text-wrap: balance; }
+  .vacation-track { width: min(700px, 82%); height: 40px; margin: 0 auto; overflow: hidden; border-radius: 100px; background: #373033; box-shadow: inset 0 1px 3px rgba(0,0,0,.38), 0 1px 0 rgba(255,255,255,.025); }
+  .progress-fill { height: 100%; width: 0; border-radius: inherit; background: linear-gradient(90deg, #e93548, #f65c65); transition: width .8s cubic-bezier(.2,.75,.25,1); box-shadow: 0 0 17px rgba(201,125,121,.15); }
+  .vacation-foot { display: flex; justify-content: center; align-items: center; margin-top: 13px; color: #858389; font-size: 13px; letter-spacing: .025em; }
+  .vacation-foot .vacation-percent { color: #b8b7bb; font-size: 15px; font-weight: 620; font-variant-numeric: tabular-nums; }
+  .home-message { min-height: 18px; margin-top: 19px; color: #aaa2a2; font-size: 12px; font-weight: 450; letter-spacing: .012em; opacity: .86; transition: opacity .35s ease, transform .35s ease; }
+  .home-message.changing { opacity: 0; transform: translateY(4px); }
+  .daily-rail { display: none; }
+  .daily-rail-head { min-height: 43px; display: flex; justify-content: center; align-items: center; gap: 13px; }
+  .daily-rail-title, .daily-rail-count { display: none; }
+  .daily-rail-title { color: #bdb9b8; font-size: 12px; letter-spacing: .015em; }
+  .daily-rail-count { color: var(--quiet); font-size: 10px; }
+  .rail-toggle { width: 28px; height: 28px; border: 1px solid var(--line); border-radius: 9px; background: rgba(255,255,255,.025); color: #d7a09c; cursor: pointer; font-size: 17px; line-height: 1; transition: transform .2s ease, background .2s ease; }
+  .rail-toggle[aria-expanded="true"] { transform: rotate(45deg); background: var(--accent-soft); }
+  .todo-drawer { padding: 3px 3px 14px; animation: arrive .2s ease both; }
+  .todo-controls { display: flex; gap: 8px; align-items: center; max-width: 660px; margin: 0 auto; }
+  .task-form { display: flex; flex: 1; min-width: 0; gap: 7px; }
+  .task-form .field { flex: 1; }
+  .time-input { max-width: 105px; }
+  .add-button { width: 40px; flex: 0 0 40px; border: 0; border-radius: 10px; background: var(--accent); color: #24191a; font-size: 19px; cursor: pointer; }
+  .task-list { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 4px 16px; margin: 12px auto 0; max-width: 760px; max-height: 210px; overflow: auto; }
+  .task-item { display: flex; align-items: center; gap: 9px; min-height: 34px; padding: 4px 6px; border-radius: 9px; }
+  .task-item:hover { background: rgba(255,255,255,.035); }
+  .task-check { appearance: none; -webkit-appearance: none; width: 16px; height: 16px; flex: 0 0 auto; border: 1.4px solid #77777d; border-radius: 50%; cursor: pointer; position: relative; margin: 0; }
+  .task-check:checked { border-color: var(--accent); background: var(--accent); }
+  .task-check:checked:after { content: ""; position: absolute; left: 5px; top: 2px; width: 4px; height: 7px; border: solid #261a1b; border-width: 0 1.8px 1.8px 0; transform: rotate(45deg); }
+  .task-copy { min-width: 0; flex: 1; color: #d8d5d2; font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .task-item.done .task-copy { color: #77777b; text-decoration: line-through; }
+  .task-time { color: #89888c; font-size: 10px; font-variant-numeric: tabular-nums; }
+  .delete-mini { border: 0; padding: 3px 5px; background: transparent; color: #77777b; cursor: pointer; opacity: .6; font-size: 15px; }
+  .delete-mini:hover { color: var(--accent-light); opacity: 1; }
+  .empty-inline { color: #77777b; font-size: 11px; padding: 12px 8px; text-align: center; grid-column: 1 / -1; }
+
+  /* Happiness — the date, hour, and rating live together. */
+  .happiness-wrap { width: min(820px, 100%); margin: 0 auto; padding: 35px 0 25px; }
+  .centered-intro { text-align: center; margin-bottom: 12px; }
+  .centered-intro h1 { margin: 0; font-size: clamp(43px, 4.5vw, 54px); font-weight: 590; letter-spacing: -.05em; }
+  .happiness-tools { display: none; }
+  .stats-line { display: flex; justify-content: center; align-items: center; gap: 13px; flex-wrap: wrap; margin: 15px auto 18px; color: #929095; font-size: 10px; }
+  .stats-line strong { color: #e0d8d6; font-weight: 600; font-size: 11px; }
+  .stats-line small { color: #858389; font-size: 9px; }
+  .stats-separator { width: 3px; height: 3px; border-radius: 50%; background: #6d6c72; }
+  .entry-card { width: min(690px, 100%); margin: 0 auto; padding: 22px clamp(17px, 3vw, 28px) 19px; border: 1px solid rgba(255,255,255,.065); border-radius: 19px; background: rgba(255,255,255,.025); }
+  .entry-pickers { display: grid; grid-template-columns: 1.25fr 1fr 1fr; gap: clamp(12px, 3vw, 28px); max-width: 590px; margin: 0 auto 19px; }
+  .picker-label { display: block; min-width: 0; text-align: center; color: #a09da0; font-size: 11px; text-transform: none; letter-spacing: .015em; }
+  .picker-shell { position: relative; display: block; margin-top: 7px; }
+  .wheel-select { appearance: none; -webkit-appearance: none; display: block; width: 100%; padding: 8px 25px 8px 8px; border: 0; border-bottom: 1px solid var(--line-strong); border-radius: 0; outline: 0; background: transparent; color: #f1eeec; text-align: center; text-align-last: center; font-size: 18px; font-weight: 520; cursor: pointer; }
+  .picker-shell:after { content: "⌄"; position: absolute; right: 5px; top: 8px; color: #88878c; font-size: 13px; pointer-events: none; }
+  .picker-shell.date-shell:after { display: none; }
+  .date-wheel { display: block; width: 100%; min-width: 0; height: 38px; padding: 7px 2px; border: 0; border-bottom: 1px solid var(--line-strong); border-radius: 0; outline: 0; background: transparent; color: #f1eeec; color-scheme: dark; text-align: center; font-size: 13px; font-variant-numeric: tabular-nums; }
+  .date-wheel:focus { border-bottom-color: var(--accent); }
+  .date-wheel::-webkit-calendar-picker-indicator { opacity: .55; margin-left: 2px; }
+  .wheel-select:focus { border-bottom-color: var(--accent); }
+  .entry-field { margin-top: 14px; }
+  .entry-field label { display: block; color: #aaa6a5; font-size: 11px; margin: 0 0 7px 2px; }
+  .entry-title { font-size: 14px; padding: 12px 13px; }
+  .entry-thoughts { min-height: 76px; resize: vertical; font-size: 13px; line-height: 1.6; }
+  .entry-bottom { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-top: 15px; }
+  .entry-actions { display: flex; align-items: center; gap: 14px; }
+  .delete-entry-button { border: 0; background: transparent; color: #9c8588; padding: 8px 2px; font-size: 11px; cursor: pointer; touch-action: manipulation; }
+  .delete-entry-button:hover { color: #f0aaa2; }
+  .delete-entry-button[hidden] { display: none; }
+  .entry-save-status { color: #77777d; font-size: 10px; }
+  .history-details { width: min(690px, 100%); margin: 15px auto 0; border-top: 1px solid var(--line); }
+  .history-details summary { display: flex; justify-content: center; align-items: center; gap: 10px; padding: 14px 0 11px; color: #a6a3a2; font-size: 11px; cursor: pointer; list-style: none; }
+  .history-details summary::-webkit-details-marker { display: none; }
+  .history-details summary:after { content: "⌄"; color: #79787d; transition: transform .2s ease; }
+  .history-details[open] summary:after { transform: rotate(180deg); }
+  .history-count { color: #77777d; font-size: 10px; }
+  .entry-chip-list { display: flex; flex-wrap: wrap; justify-content: center; gap: 7px; padding: 5px 0 10px; }
+  .entry-chip { min-width: 83px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; background: rgba(255,255,255,.025); color: #c7c3c1; text-align: center; cursor: pointer; transition: background .18s ease, border-color .18s ease; }
+  .entry-chip:hover, .entry-chip.active { border-color: rgba(201,125,121,.45); background: var(--accent-soft); }
+  .entry-chip strong { display: block; font-size: 11px; font-weight: 600; }
+  .entry-chip span { display: block; margin-top: 3px; color: #8f8b8d; font-size: 9px; }
+
+  /* Study — assignment cards only; add flow is tucked behind one button */
+  .study-wrap { width: min(850px, 100%); margin: 0 auto; padding: 33px 0 25px; }
+  .study-toolbar { display: flex; justify-content: center; align-items: center; margin-bottom: 17px; }
+  .study-add-button { padding: 10px 16px; border-radius: 12px; border: 1px solid rgba(203,115,117,.35); background: var(--accent-soft); color: #e3a5a0; font-size: 12px; cursor: pointer; transition: background .2s ease; }
+  .study-add-button:hover { background: rgba(203,115,117,.22); }
+  .assignment-list { display: flex; flex-direction: column; gap: 9px; max-height: 66vh; overflow-y: auto; padding: 1px 3px 4px; scrollbar-width: thin; scrollbar-color: #55545a transparent; }
+  .assignment-card { padding: 14px 17px 13px; border: 1px solid var(--line); border-radius: 15px; background: #262122; }
+  .assignment-top { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+  .assignment-name { min-width: 0; color: #e9e5e3; font-size: 13px; font-weight: 570; letter-spacing: -.01em; overflow-wrap: anywhere; }
+  .assignment-actions { display: flex; align-items: center; gap: 12px; flex: 0 0 auto; }
+  .assignment-percent { color: #ff8a85; font-size: 12px; font-weight: 620; font-variant-numeric: tabular-nums; }
+  .tiny-action { padding: 6px 5px; border: 0; background: transparent; color: #929199; font-size: 10px; cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+  .tiny-action:hover { color: var(--accent-light); }
+  .assignment-progress-meta { display: flex; justify-content: space-between; gap: 10px; margin: 12px 0 6px; color: #828187; font-size: 9px; }
+  .assignment-progress-meta strong { color: #aaa6a5; font-weight: 500; font-variant-numeric: tabular-nums; }
+  .assignment-range { appearance: none; -webkit-appearance: none; display: block; width: 100%; height: 20px; margin: 0; padding: 0; background: transparent; cursor: pointer; }
+  .assignment-range::-webkit-slider-runnable-track { height: 7px; border-radius: 20px; background: linear-gradient(to right, #ff5966 0%, #ff897f var(--progress), #343944 var(--progress), #343944 100%); }
+  .assignment-range::-moz-range-track { height: 7px; border-radius: 20px; background: #3b3c41; }
+  .assignment-range::-moz-range-progress { height: 7px; border-radius: 20px; background: #ff5966; }
+  .assignment-range::-webkit-slider-thumb { appearance: none; -webkit-appearance: none; width: 17px; height: 17px; margin-top: -5px; border: 2px solid #292a2e; border-radius: 50%; background: #ff988f; box-shadow: 0 0 0 1px rgba(226,160,154,.4); }
+  .assignment-range::-moz-range-thumb { width: 13px; height: 13px; border: 2px solid #292a2e; border-radius: 50%; background: #ff988f; }
+  .empty-large { padding: 55px 20px; text-align: center; color: #89878d; font-size: 12px; line-height: 1.7; }
+  .assignment-modal-card { width: min(440px, 100%); max-height: 85vh; overflow-y: auto; padding: 24px; border: 1px solid var(--line-strong); border-radius: 21px; background: #292324; box-shadow: 0 25px 80px rgba(0,0,0,.42); }
+  .assignment-modal-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 17px; }
+  .assignment-modal-head h2 { margin: 0; font-size: 19px; font-weight: 590; letter-spacing: -.03em; }
+  .form-label { display: block; color: #aaa6a5; font-size: 10px; margin: 13px 0 7px; letter-spacing: .04em; }
+  .assignment-modal-card .picker-shell { display: block; width: 100%; margin-top: 0; padding: 5px 0; border: 1px solid var(--line); border-radius: 11px; background: rgba(16,17,19,.22); }
+  .assignment-modal-card .wheel-select { border: 0; font-size: 15px; text-align: left; text-align-last: left; padding-left: 12px; }
+  .assignment-modal-card .picker-shell:after { right: 12px; top: 13px; }
+  .assignment-form-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 20px; }
+
+  /* Notes — quiet split view without a duplicate page heading */
+  .notes-shell { height: min(76vh, 690px); min-height: 410px; display: grid; grid-template-columns: 255px minmax(0,1fr); overflow: hidden; margin: 22px auto 8px; border: 1px solid var(--line); border-radius: 19px; background: #262122; }
+  .notes-sidebar { display: flex; flex-direction: column; min-width: 0; background: rgba(18,19,22,.23); border-right: 1px solid var(--line); }
+  .notes-sidebar-top { display: flex; align-items: center; gap: 8px; padding: 14px 12px 11px; }
+  .new-note { flex: 0 0 32px; width: 32px; height: 32px; border: 0; border-radius: 10px; background: var(--accent); color: #261a1b; font-size: 20px; line-height: 1; cursor: pointer; }
+  .search-field { width: 100%; padding: 9px 10px; font-size: 11px; }
+  .note-list { overflow: auto; padding: 3px 7px 12px; }
+  .note-list-item { width: 100%; border: 0; text-align: left; padding: 11px 10px; border-radius: 10px; background: transparent; display: block; cursor: pointer; margin-bottom: 3px; }
+  .note-list-item:hover { background: rgba(255,255,255,.04); }
+  .note-list-item.active { background: rgba(203,115,117,.11); box-shadow: inset 2px 0 var(--accent); }
+  .note-list-title { font-size: 12px; color: #e4e0de; font-weight: 560; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .note-list-preview { color: #858389; font-size: 10px; margin-top: 5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .note-list-date { color: #6f6e73; font-size: 9px; margin-top: 5px; }
+  .note-editor { display: flex; flex-direction: column; min-width: 0; padding: 24px clamp(20px, 4vw, 48px); }
+  .note-editor-top { display: flex; justify-content: space-between; align-items: center; color: #77777b; font-size: 10px; padding-bottom: 17px; }
+  .note-editor-title { width: 100%; border: 0; outline: none; background: transparent; color: #f0edeb; font-size: clamp(22px, 2.5vw, 30px); font-weight: 600; letter-spacing: -.04em; padding: 8px 0 12px; }
+  .note-editor-title::placeholder { color: #67666b; }
+  .note-body { flex: 1; min-height: 0; resize: none; background: transparent; border: 0; outline: none; color: #d3cfcd; font-size: 13px; line-height: 1.8; padding: 4px 0; }
+  .note-body::placeholder { color: #747379; }
+  .note-editor-foot { display: flex; justify-content: space-between; align-items: center; color: #707076; font-size: 9px; padding-top: 12px; border-top: 1px solid var(--line); }
+  .note-delete { border: 0; background: transparent; color: #8a7476; cursor: pointer; font-size: 10px; }
+  .note-delete:hover { color: #f09a96; }
+  .notes-empty { margin: auto; text-align: center; color: #7e7d82; font-size: 12px; line-height: 1.8; }
+
+  /* Settings */
+  .modal-backdrop { position: fixed; inset: 0; background: rgba(8,9,10,.64); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); display: none; place-items: center; z-index: 20; padding: 18px; }
+  .modal-backdrop.open { display: grid; animation: arrive .18s ease both; }
+  .settings-card { width: min(540px, 100%); max-height: 88vh; overflow-y: auto; padding: 23px; background: #292324; border: 1px solid var(--line-strong); border-radius: 21px; box-shadow: 0 25px 80px rgba(0,0,0,.45); }
+  .settings-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; }
+  .settings-head h2 { margin: 0; font-size: 22px; letter-spacing: -.04em; font-weight: 620; }
+  .settings-card p { color: var(--muted); font-size: 11px; line-height: 1.6; margin: 8px 0 16px; }
+  .settings-card .settings-note { margin: 10px 0 0; font-size: 10px; color: #858389; }
+  .settings-section { border-top: 1px solid var(--line); padding-top: 15px; margin-top: 16px; }
+  .settings-section-head { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; margin-bottom: 10px; }
+  .settings-section-head h3 { margin: 0; font-size: 14px; font-weight: 620; letter-spacing: -.015em; }
+  .settings-section-head span { color: #858389; font-size: 9px; }
+  .reminder-form { display: flex; gap: 7px; }
+  .home-title-form { display: flex; align-items: center; gap: 8px; }
+  .home-title-form .field { flex: 1; min-width: 0; }
+  .home-title-form .soft-button { white-space: nowrap; }
+  .reminder-form .field { flex: 1; }
+  .reminder-settings-list { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 11px; }
+  .reminder-setting-item { display: flex; align-items: center; gap: 6px; max-width: 100%; padding: 6px 8px; border: 1px solid var(--line); border-radius: 9px; color: #c5c1bf; background: rgba(255,255,255,.025); font-size: 10px; }
+  .reminder-setting-item span { overflow-wrap: anywhere; }
+  .reminder-remove { width: 17px; height: 17px; flex: 0 0 17px; border: 0; border-radius: 50%; background: transparent; color: #8e7e80; cursor: pointer; font-size: 13px; line-height: 1; }
+  .reminder-remove:hover { color: #ef9b98; background: rgba(203,115,117,.12); }
+  .settings-actions { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 9px; }
+  .settings-actions button { min-height: 40px; }
+  .settings-warning { margin-top: 15px; border-top: 1px solid var(--line); padding-top: 14px; display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+  .settings-warning span { color: #8b898d; font-size: 10px; line-height: 1.5; }
+  .danger-button { border: 1px solid rgba(220,104,108,.28); color: #e79791; background: rgba(220,104,108,.06); border-radius: 10px; padding: 9px 11px; cursor: pointer; font-size: 10px; white-space: nowrap; }
+  .toast { position: fixed; z-index: 30; left: 50%; bottom: max(25px, env(safe-area-inset-bottom)); transform: translate(-50%, 20px); opacity: 0; pointer-events: none; padding: 10px 15px; border-radius: 12px; color: #f1e9e7; background: #3a3437; border: 1px solid rgba(255,255,255,.1); box-shadow: 0 10px 30px rgba(0,0,0,.25); font-size: 11px; transition: .25s ease; }
+  .toast.show { opacity: 1; transform: translate(-50%, 0); }
+  .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0,0,0,0); white-space: nowrap; border: 0; }
+
+
+  /* Optional Christmas easter egg: layered snowfall, hanging lights, and corner trees. */
+  .holiday-setting-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+  .holiday-setting-copy h3 { margin: 0; color: var(--text); font-size: 14px; font-weight: 620; }
+  .holiday-setting-copy p { margin: 4px 0 0; color: var(--quiet); font-size: 10px; line-height: 1.45; }
+  .theme-switch { position: relative; flex: 0 0 46px; width: 46px; height: 27px; cursor: pointer; }
+  .theme-switch input { position: absolute; width: 1px; height: 1px; opacity: 0; }
+  .theme-switch-track { position: absolute; inset: 0; border-radius: 20px; background: #494448; border: 1px solid rgba(255,255,255,.13); transition: background .2s ease, border-color .2s ease; }
+  .theme-switch-track::after { content: ""; position: absolute; width: 19px; height: 19px; left: 3px; top: 3px; border-radius: 50%; background: #f4eeea; box-shadow: 0 1px 3px rgba(0,0,0,.3); transition: transform .2s cubic-bezier(.2,.8,.2,1); }
+  .theme-switch input:checked + .theme-switch-track { background: #36774f; border-color: rgba(113,190,139,.45); }
+  .theme-switch input:checked + .theme-switch-track::after { transform: translateX(19px); }
+  .theme-switch input:focus-visible + .theme-switch-track { outline: 2px solid #85c99b; outline-offset: 3px; }
+  .snow-layer { display: none; position: fixed; inset: 0; z-index: 1; overflow: hidden; pointer-events: none; }
+  body.christmas-theme { --bg: #171b18; --surface: #232b25; --surface-2: #303a32; --line: rgba(226,241,229,.12); --line-strong: rgba(226,241,229,.22); --text: #f2f4ed; --muted: #bdc8bf; --quiet: #91a095; --accent: #d83d48; --accent-light: #82c697; --accent-soft: rgba(74,151,97,.22); }
+  body.christmas-theme .snow-layer { display: block; }
+  .snow-layer::before, .snow-layer::after { content: ""; position: absolute; inset: -100% 0 0; background-repeat: repeat; pointer-events: none; animation: snow-drift 24s linear infinite; }
+  .snow-layer::before { opacity: .36; background-image: radial-gradient(2px 2px at 18px 24px, rgba(255,255,255,.9) 55%, transparent 70%), radial-gradient(1.5px 1.5px at 82px 68px, rgba(230,245,235,.9) 55%, transparent 70%), radial-gradient(2px 2px at 145px 112px, rgba(255,255,255,.85) 55%, transparent 70%); background-size: 190px 190px; }
+  .snow-layer::after { opacity: .22; background-image: radial-gradient(1px 1px at 36px 46px, rgba(255,255,255,.95) 55%, transparent 70%), radial-gradient(1px 1px at 122px 18px, rgba(235,248,239,.9) 55%, transparent 70%), radial-gradient(1.5px 1.5px at 170px 132px, rgba(255,255,255,.85) 55%, transparent 70%); background-size: 230px 230px; animation-duration: 34s; animation-direction: reverse; }
+  @keyframes snow-drift { from { transform: translateY(0); } to { transform: translateY(100%); } }
+  .holiday-lights { position: absolute; top: 0; left: 0; width: 100%; height: 88px; overflow: visible; opacity: .98; }
+  .light-cord-shadow { fill: none; stroke: rgba(0,0,0,.28); stroke-width: 5; stroke-linecap: round; }
+  .light-cord { fill: none; stroke: #233b2d; stroke-width: 2.7; stroke-linecap: round; }
+  .holiday-bulb { color: var(--bulb-color); animation: holiday-twinkle 3.8s ease-in-out var(--twinkle-delay, 0s) infinite; transform-box: fill-box; }
+  .light-red { --bulb-color: #ef4655; --twinkle-delay: -.4s; }
+  .light-gold { --bulb-color: #ffd36c; --twinkle-delay: -1.5s; }
+  .light-green { --bulb-color: #49cf83; --twinkle-delay: -2.4s; }
+  .light-blue { --bulb-color: #68c9f5; --twinkle-delay: -3.1s; }
+  .bulb-wire { fill: none; stroke: #d4d9cb; stroke-width: 1.8; stroke-linecap: round; }
+  .bulb-glow { fill: var(--bulb-color); opacity: .34; filter: blur(4px); }
+  .bulb-glass { fill: var(--bulb-color); stroke: rgba(255,255,255,.62); stroke-width: .9; filter: drop-shadow(0 0 4px var(--bulb-color)); }
+  @keyframes holiday-twinkle { 0%,100% { opacity: .72; } 48% { opacity: 1; } 62% { opacity: .84; } }
+  .snowbank { position: absolute; left: 0; bottom: 0; display: block; width: 100%; height: 62px; filter: drop-shadow(0 -2px 7px rgba(225,241,230,.11)); }
+  .christmas-tree { display: none; position: absolute; z-index: 0; bottom: 3px; width: clamp(62px, 6vw, 82px); height: clamp(90px, 10.5vh, 116px); opacity: .9; filter: drop-shadow(0 5px 8px rgba(0,0,0,.22)); pointer-events: none; }
+  body.christmas-theme .christmas-tree { display: block; }
+  .christmas-tree svg { display: block; width: 100%; height: 100%; overflow: visible; }
+  .tree-left { left: 1.8%; transform: scale(.94); transform-origin: bottom left; }
+  .tree-right { right: 1.8%; transform: scale(.84); transform-origin: bottom right; }
+  .reminder-cloud { z-index: 1; }
+  .vacation-center { z-index: 2; }
+  body.christmas-theme .nav, body.christmas-theme .notes-shell, body.christmas-theme .assignment-card { background: #202a23; }
+  body.christmas-theme .nav-indicator { background: #355b43; }
+  body.christmas-theme #settings-open { background: linear-gradient(145deg, #3c5946, #293c30); }
+  body.christmas-theme .assignment-modal-card, body.christmas-theme .settings-card { background: #222d25; }
+  body.christmas-theme .vacation-track { background: #2c4938; }
+  body.christmas-theme .progress-fill { background: linear-gradient(90deg, #bf3843, #42925f); box-shadow: 0 0 18px rgba(68,151,94,.22); }
+  body.christmas-theme .vacation-foot .vacation-percent { color: #c2c8c2; }
+  body.christmas-theme .nav-indicator { background: #355b43; }
+  body.christmas-theme .home-message { color: #9bc6a5; }
+  body.christmas-theme .primary-button, body.christmas-theme .soft-button.accent, body.christmas-theme .add-button, body.christmas-theme .new-note { background: #c83e49; border-color: rgba(236,128,131,.42); color: #fff7f2; }
+  body.christmas-theme .assignment-range::-webkit-slider-runnable-track { background: linear-gradient(to right, #c83e49 0%, #4b9b68 var(--progress), #39443d var(--progress), #39443d 100%); }
+  @media (prefers-reduced-motion: reduce) { .snow-layer::before, .snow-layer::after, .holiday-bulb { animation: none; } }
+
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; scroll-behavior: auto !important; transition-duration: .01ms !important; }
+  }
+  @media (min-width: 900px) and (orientation: landscape) {
+    .home-stage { height: min(66vh, 590px); }
+    .home-stage .vacation-center { width: min(860px, 76%); }
+  }
+  @media (max-width: 760px) {
+    body { padding-left: 12px; padding-right: 12px; }
+    .topbar { min-height: 55px; grid-template-columns: 1fr auto 1fr; }
+    .nav { width: min(440px, 76vw); }
+    .nav button { font-size: 11px; }
+    .home-stage { min-height: 540px; height: auto; overflow: visible; }
+    .reminder-cloud { position: relative; inset: auto; display: grid; grid-template-columns: 1fr 1fr; gap: 12px 18px; padding: 14px 3px 0; }
+    .reminder { position: static !important; display: block; max-width: none; transform: none !important; font-size: 11px; }
+    .vacation-center { position: relative; left: auto; top: auto; transform: none; width: min(540px, 94%); margin: 37px auto 35px; }
+    .task-list { grid-template-columns: 1fr; }
+    .entry-card { padding: 20px 16px 17px; }
+    .notes-shell { height: 75vh; min-height: 480px; grid-template-columns: 145px minmax(0,1fr); }
+    .notes-sidebar-top { padding: 10px 7px; }
+    .new-note { flex-basis: 29px; width: 29px; height: 29px; }
+    .note-list-item { padding: 9px 7px; }
+    .note-editor { padding: 18px 14px; }
+  }
+  @media (max-width: 480px) {
+    .nav { width: calc(100vw - 78px); }
+    .nav button { font-size: 10px; }
+    .entry-pickers { grid-template-columns: 1fr 1fr 1fr; gap: 10px; }
+    .date-wheel { font-size: 11px; }
+    .entry-bottom { align-items: flex-end; }
+    .happiness-tools { gap: 6px; }
+    .stats-line { gap: 7px; }
+    .notes-shell { grid-template-columns: 115px minmax(0,1fr); }
+    .settings-actions { grid-template-columns: 1fr; }
+    .settings-section-head { align-items: flex-start; flex-direction: column; gap: 4px; }
+    .todo-controls { flex-wrap: wrap; }
+    .task-form { flex-basis: 100%; }
+    .time-input { max-width: 95px; }
+  }
+</style>
+</head>
+<body>
+  <div class="app-shell">
+    <header class="topbar">
+      <div aria-hidden="true"></div>
+      <nav class="nav" aria-label="Main navigation">
+        <span class="nav-indicator" aria-hidden="true"></span>
+        <button class="active" data-view="home" aria-current="page">Home</button>
+        <button data-view="happiness">Happy</button>
+        <button data-view="study">Study</button>
+        <button data-view="notes">Notes</button>
+      </nav>
+      <div class="top-actions">
+        <button class="icon-button" id="settings-open" aria-label="Settings" title="Settings">
+          <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"></path><circle cx="8" cy="6" r="2" fill="#1d2025" stroke="currentColor"></circle><circle cx="15" cy="12" r="2" fill="#1d2025" stroke="currentColor"></circle><circle cx="10" cy="18" r="2" fill="#1d2025" stroke="currentColor"></circle></svg>
+        </button>
+      </div>
+    </header>
+
+    <main>
+  <section class="view active" id="view-home" aria-label="Home">
+    <div class="home-stage">
+      <span class="christmas-tree tree-left" aria-hidden="true">
+        <svg viewBox="0 0 100 140" role="presentation">
+          <path d="M50 7 56 22 68 19 61 34 75 33 64 48 82 48 68 66 91 73 71 91 79 108 21 108 29 91 9 73 32 66 18 48 36 48 25 33 39 34 32 19 44 22Z" fill="#1d5b3c"/>
+          <path d="M50 19 56 35 69 36 59 49 74 56 63 68 82 80 18 80 37 68 26 56 41 49 31 36 44 35Z" fill="#28774d"/>
+          <path d="M31 53c11 9 28 11 39 1M23 75c17 13 38 15 55 1M34 94c11 8 22 8 33 0" fill="none" stroke="#d8b66a" stroke-width="2.4" stroke-linecap="round" opacity=".95"/>
+          <path d="M44 107h12v22H44z" fill="#80533a"/>
+          <path d="m50 1 3.5 7.2 7.9 1.1-5.7 5.5 1.3 7.8-7-3.7-7 3.7 1.3-7.8-5.7-5.5 7.9-1.1Z" fill="#f4d17b" stroke="#fff0bc" stroke-width=".8"/>
+          <circle cx="39" cy="51" r="3.1" fill="#e44b52" stroke="#ffd7c6" stroke-width=".8"/>
+          <circle cx="60" cy="63" r="3" fill="#f3cc73" stroke="#fff0bc" stroke-width=".8"/>
+          <circle cx="34" cy="79" r="3.4" fill="#d84a53" stroke="#ffd7c6" stroke-width=".8"/>
+          <circle cx="65" cy="87" r="3.2" fill="#e7c56d" stroke="#fff0bc" stroke-width=".8"/>
+          <circle cx="49" cy="99" r="2.8" fill="#d84a53" stroke="#ffd7c6" stroke-width=".8"/>
+          <circle cx="40" cy="50" r=".9" fill="#fff3dd"/><circle cx="59" cy="62" r=".8" fill="#fff7d7"/><circle cx="33" cy="78" r=".9" fill="#fff3dd"/>
+          <ellipse cx="50" cy="130" rx="19" ry="3.5" fill="#edf4ed" opacity=".8"/>
+        </svg>
+      </span>
+      <span class="christmas-tree tree-right" aria-hidden="true">
+        <svg viewBox="0 0 100 140" role="presentation">
+          <path d="M50 7 56 22 68 19 61 34 75 33 64 48 82 48 68 66 91 73 71 91 79 108 21 108 29 91 9 73 32 66 18 48 36 48 25 33 39 34 32 19 44 22Z" fill="#1d5b3c"/>
+          <path d="M50 19 56 35 69 36 59 49 74 56 63 68 82 80 18 80 37 68 26 56 41 49 31 36 44 35Z" fill="#28774d"/>
+          <path d="M31 53c11 9 28 11 39 1M23 75c17 13 38 15 55 1M34 94c11 8 22 8 33 0" fill="none" stroke="#d8b66a" stroke-width="2.4" stroke-linecap="round" opacity=".95"/>
+          <path d="M44 107h12v22H44z" fill="#80533a"/>
+          <path d="m50 1 3.5 7.2 7.9 1.1-5.7 5.5 1.3 7.8-7-3.7-7 3.7 1.3-7.8-5.7-5.5 7.9-1.1Z" fill="#f4d17b" stroke="#fff0bc" stroke-width=".8"/>
+          <circle cx="39" cy="51" r="3.1" fill="#e44b52" stroke="#ffd7c6" stroke-width=".8"/>
+          <circle cx="60" cy="63" r="3" fill="#f3cc73" stroke="#fff0bc" stroke-width=".8"/>
+          <circle cx="34" cy="79" r="3.4" fill="#d84a53" stroke="#ffd7c6" stroke-width=".8"/>
+          <circle cx="65" cy="87" r="3.2" fill="#e7c56d" stroke="#fff0bc" stroke-width=".8"/>
+          <circle cx="49" cy="99" r="2.8" fill="#d84a53" stroke="#ffd7c6" stroke-width=".8"/>
+          <circle cx="40" cy="50" r=".9" fill="#fff3dd"/><circle cx="59" cy="62" r=".8" fill="#fff7d7"/><circle cx="33" cy="78" r=".9" fill="#fff3dd"/>
+          <ellipse cx="50" cy="130" rx="19" ry="3.5" fill="#edf4ed" opacity=".8"/>
+        </svg>
+      </span>
+      <div class="reminder-cloud" id="reminder-cloud" aria-label="Things to do instead of scrolling"></div>
+      <section class="vacation-center" aria-label="Progress">
+        <h1 class="home-title" id="home-title">Make this time count</h1>
+        <div class="vacation-track" role="progressbar" aria-label="Progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="vacation-progress"><div class="progress-fill" id="vacation-fill"></div></div>
+        <div class="vacation-foot"><span class="vacation-percent" id="vacation-percent">0%</span></div>
+        <div class="home-message" id="home-message" aria-live="polite">Keep showing up.</div>
+      </section>
+    </div>
+    <section class="daily-rail" aria-label="Daily tasks">
+      <div class="daily-rail-head">
+        <span class="daily-rail-title">Today</span>
+        <span class="daily-rail-count" id="todo-count">0 tasks</span>
+        <button class="rail-toggle" id="todo-toggle" type="button" aria-label="Open today's list" aria-expanded="false">+</button>
+      </div>
+      <div class="todo-drawer" id="todo-drawer" hidden>
+        <div class="todo-controls">
+          <input type="date" class="date-input" id="todo-date" aria-label="Task date">
+          <form class="task-form" id="todo-form">
+            <input class="field" id="todo-text" type="text" maxlength="120" placeholder="Add a task" autocomplete="off" aria-label="New task" required>
+            <input class="field time-input" id="todo-time" type="time" aria-label="Task time">
+            <button class="add-button" type="submit" aria-label="Add task">+</button>
+          </form>
+        </div>
+        <div class="task-list" id="todo-list"></div>
+      </div>
+    </section>
+  </section>
+
+  <section class="view" id="view-happiness" aria-label="Happiness log">
+    <div class="happiness-wrap">
+      <div class="centered-intro"><h1>happiness tracker</h1></div>
+      <div class="stats-line" aria-live="polite">
+        <span><strong id="hours-logged">0 / 24</strong> hours</span><span class="stats-separator"></span>
+        <span>average <strong id="average-happiness">—</strong></span><span class="stats-separator"></span>
+        <span>highest <strong id="highest-hour">—</strong> <small id="highest-feeling">No entries yet</small></span>
+      </div>
+      <section class="entry-card" aria-label="Hourly entry">
+        <div class="entry-pickers">
+          <label class="picker-label" for="happiness-date">Date
+            <span class="picker-shell date-shell"><input type="date" class="date-wheel" id="happiness-date" aria-label="Choose tracker date"></span>
+          </label>
+          <label class="picker-label" for="entry-hour">Hour
+            <span class="picker-shell"><select class="wheel-select" id="entry-hour" aria-label="Choose hour"></select></span>
+          </label>
+          <label class="picker-label" for="entry-rating">Happiness
+            <span class="picker-shell"><select class="wheel-select" id="entry-rating" aria-label="Choose happiness from 1 to 10"></select></span>
+          </label>
+        </div>
+        <div class="entry-field"><label for="activity-title">Activity</label><input class="field entry-title" id="activity-title" type="text" maxlength="100" placeholder="A title for this hour"></div>
+        <div class="entry-field"><label for="activity-thoughts">Thoughts</label><textarea class="field entry-thoughts" id="activity-thoughts" maxlength="1200" placeholder="Anything you want to remember about it…"></textarea></div>
+        <div class="entry-bottom"><span class="entry-save-status" id="entry-save-status">Not logged yet</span><div class="entry-actions"><button class="delete-entry-button" id="delete-entry" type="button" hidden>Delete</button><button class="primary-button" id="save-entry" type="button">Save hour</button></div></div>
+      </section>
+      <details class="history-details" id="entry-history">
+        <summary><span>Logged hours</span><span class="history-count" id="history-count">0 of 24</span></summary>
+        <div class="entry-chip-list" id="entry-chip-list"></div>
+      </details>
+    </div>
+  </section>
+
+  <section class="view" id="view-study" aria-label="Study assignments">
+    <div class="study-wrap">
+      <div class="study-toolbar"><button class="study-add-button" id="add-assignment-open" type="button">＋ Add assignment</button></div>
+      <div class="assignment-list" id="assignment-list"></div>
+    </div>
+  </section>
+
+  <section class="view" id="view-notes" aria-label="Notes">
+    <section class="notes-shell">
+      <aside class="notes-sidebar">
+        <div class="notes-sidebar-top"><input class="field search-field" id="note-search" type="search" placeholder="Search" aria-label="Search notes"><button class="new-note" id="new-note" aria-label="Create note" title="New note">+</button></div>
+        <div class="note-list" id="note-list"></div>
+      </aside>
+      <div class="note-editor" id="note-editor"><div class="notes-empty">Select a note or start a new one.</div></div>
+    </section>
+  </section>
+</main>
+  </div>
+  <div class="snow-layer" id="snow-layer" aria-hidden="true">
+    <svg class="holiday-lights" viewBox="0 0 1440 100" preserveAspectRatio="none" focusable="false">
+      <path class="light-cord-shadow" d="M0 3 C110 3 110 43 220 43 S330 3 440 3 S550 43 660 43 S770 3 880 3 S990 43 1100 43 S1210 3 1320 3 S1385 20 1440 20"/>
+      <path class="light-cord" d="M0 2 C110 2 110 42 220 42 S330 2 440 2 S550 42 660 42 S770 2 880 2 S990 42 1100 42 S1210 2 1320 2 S1385 19 1440 19"/>
+      <g class="holiday-bulb light-red" transform="translate(75 13)"><path class="bulb-wire" d="M0 -10V1"/><path class="bulb-glow" d="M0 0C-7 0-9 6-7 12-5 18 5 18 7 12 9 6 7 0 0 0Z"/><path class="bulb-glass" d="M0 0C-7 0-9 6-7 12-5 18 5 18 7 12 9 6 7 0 0 0Z"/></g>
+      <g class="holiday-bulb light-gold" transform="translate(210 48)"><path class="bulb-wire" d="M0 -10V1"/><path class="bulb-glow" d="M0 0C-7 0-9 6-7 12-5 18 5 18 7 12 9 6 7 0 0 0Z"/><path class="bulb-glass" d="M0 0C-7 0-9 6-7 12-5 18 5 18 7 12 9 6 7 0 0 0Z"/></g>
+      <g class="holiday-bulb light-green" transform="translate(340 13)"><path class="bulb-wire" d="M0 -10V1"/><path class="bulb-glow" d="M0 0C-7 0-9 6-7 12-5 18 5 18 7 12 9 6 7 0 0 0Z"/><path class="bulb-glass" d="M0 0C-7 0-9 6-7 12-5 18 5 18 7 12 9 6 7 0 0 0Z"/></g>
+      <g class="holiday-bulb light-blue" transform="translate(475 13)"><path class="bulb-wire" d="M0 -10V1"/><path class="bulb-glow" d="M0 0C-7 0-9 6-7 12-5 18 5 18 7 12 9 6 7 0 0 0Z"/><path class="bulb-glass" d="M0 0C-7 0-9 6-7 12-5 18 5 18 7 12 9 6 7 0 0 0Z"/></g>
+      <g class="holiday-bulb light-red" transform="translate(610 48)"><path class="bulb-wire" d="M0 -10V1"/><path class="bulb-glow" d="M0 0C-7 0-9 6-7 12-5 18 5 18 7 12 9 6 7 0 0 0Z"/><path class="bulb-glass" d="M0 0C-7 0-9 6-7 12-5 18 5 18 7 12 9 6 7 0 0 0Z"/></g>
+      <g class="holiday-bulb light-gold" transform="translate(745 13)"><path class="bulb-wire" d="M0 -10V1"/><path class="bulb-glow" d="M0 0C-7 0-9 6-7 12-5 18 5 18 7 12 9 6 7 0 0 0Z"/><path class="bulb-glass" d="M0 0C-7 0-9 6-7 12-5 18 5 18 7 12 9 6 7 0 0 0Z"/></g>
+      <g class="holiday-bulb light-green" transform="translate(880 13)"><path class="bulb-wire" d="M0 -10V1"/><path class="bulb-glow" d="M0 0C-7 0-9 6-7 12-5 18 5 18 7 12 9 6 7 0 0 0Z"/><path class="bulb-glass" d="M0 0C-7 0-9 6-7 12-5 18 5 18 7 12 9 6 7 0 0 0Z"/></g>
+      <g class="holiday-bulb light-red" transform="translate(1015 48)"><path class="bulb-wire" d="M0 -10V1"/><path class="bulb-glow" d="M0 0C-7 0-9 6-7 12-5 18 5 18 7 12 9 6 7 0 0 0Z"/><path class="bulb-glass" d="M0 0C-7 0-9 6-7 12-5 18 5 18 7 12 9 6 7 0 0 0Z"/></g>
+      <g class="holiday-bulb light-blue" transform="translate(1150 13)"><path class="bulb-wire" d="M0 -10V1"/><path class="bulb-glow" d="M0 0C-7 0-9 6-7 12-5 18 5 18 7 12 9 6 7 0 0 0Z"/><path class="bulb-glass" d="M0 0C-7 0-9 6-7 12-5 18 5 18 7 12 9 6 7 0 0 0Z"/></g>
+      <g class="holiday-bulb light-green" transform="translate(1285 13)"><path class="bulb-wire" d="M0 -10V1"/><path class="bulb-glow" d="M0 0C-7 0-9 6-7 12-5 18 5 18 7 12 9 6 7 0 0 0Z"/><path class="bulb-glass" d="M0 0C-7 0-9 6-7 12-5 18 5 18 7 12 9 6 7 0 0 0Z"/></g>
+      <g class="holiday-bulb light-gold" transform="translate(1400 28)"><path class="bulb-wire" d="M0 -10V1"/><path class="bulb-glow" d="M0 0C-7 0-9 6-7 12-5 18 5 18 7 12 9 6 7 0 0 0Z"/><path class="bulb-glass" d="M0 0C-7 0-9 6-7 12-5 18 5 18 7 12 9 6 7 0 0 0Z"/></g>
+    </svg>
+    <svg class="snowbank" viewBox="0 0 1440 80" preserveAspectRatio="none" focusable="false">
+      <defs>
+        <linearGradient id="snow-drift-fill" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stop-color="#f5faf6" stop-opacity=".96"/>
+          <stop offset=".58" stop-color="#eaf2ec" stop-opacity=".97"/>
+          <stop offset="1" stop-color="#dce8df" stop-opacity=".98"/>
+        </linearGradient>
+      </defs>
+      <path d="M0 43 C72 33 126 46 199 40 C272 34 315 23 386 31 C456 39 501 51 570 43 C643 34 703 30 773 41 C843 52 895 45 965 35 C1035 25 1072 31 1138 40 C1206 49 1261 48 1324 36 C1372 27 1408 30 1440 26 L1440 80 L0 80Z" fill="url(#snow-drift-fill)"/>
+      <path d="M0 43 C72 33 126 46 199 40 C272 34 315 23 386 31 C456 39 501 51 570 43 C643 34 703 30 773 41 C843 52 895 45 965 35 C1035 25 1072 31 1138 40 C1206 49 1261 48 1324 36 C1372 27 1408 30 1440 26" fill="none" stroke="#fbfefa" stroke-width="2.5" stroke-linecap="round" opacity=".9"/>
+      <path d="M0 55 C95 49 142 58 235 52 S410 49 496 59 S674 66 754 56 S938 49 1026 59 S1208 65 1293 53 S1392 49 1440 52" fill="none" stroke="#cfddd2" stroke-width="1.8" opacity=".65"/>
+      <g fill="#fff" opacity=".78"><circle cx="105" cy="48" r="1.8"/><circle cx="364" cy="39" r="1.3"/><circle cx="633" cy="51" r="1.6"/><circle cx="918" cy="43" r="1.4"/><circle cx="1191" cy="51" r="1.7"/><circle cx="1380" cy="39" r="1.2"/></g>
+    </svg>
+  </div>
+
+  <div class="modal-backdrop" id="assignment-modal" role="dialog" aria-modal="true" aria-hidden="true" aria-labelledby="assignment-modal-title">
+  <form class="assignment-modal-card" id="assignment-form">
+    <div class="assignment-modal-head"><h2 id="assignment-modal-title">Add assignment</h2><button class="icon-button" id="assignment-close" type="button" aria-label="Close">×</button></div>
+    <label class="form-label" for="assignment-title">Assignment name</label>
+    <input class="field" id="assignment-title" maxlength="100" placeholder="e.g. Algebra review" required>
+    <label class="form-label" for="assignment-steps">How many steps?</label>
+    <span class="picker-shell"><select class="wheel-select" id="assignment-steps" required></select></span>
+    <div class="assignment-form-actions"><button class="soft-button" id="assignment-cancel" type="button">Cancel</button><button class="primary-button" id="assignment-save" type="button">Add assignment</button></div>
+  </form>
+</div>
+
+<div class="modal-backdrop" id="settings-modal" role="dialog" aria-modal="true" aria-labelledby="settings-title">
+  <div class="settings-card">
+    <div class="settings-head"><h2 id="settings-title">Settings</h2><button class="icon-button" id="settings-close" aria-label="Close settings">×</button></div>
+    <p>Entries are stored in this browser on this device. Export a backup before clearing browser data or moving to another device.</p>
+    <div class="settings-section">
+      <div class="settings-section-head"><h3>Home title</h3><span>Text above the progress bar</span></div>
+      <form class="home-title-form" id="home-title-form"><input class="field" id="home-title-setting" type="text" maxlength="60" placeholder="Make this time count" aria-label="Home screen title"><button class="soft-button accent" id="home-title-save" type="button">Save</button></form>
+    </div>
+    <div class="settings-section holiday-settings-section">
+      <div class="holiday-setting-row">
+        <div class="holiday-setting-copy"><h3>Christmas theme</h3><p>Snowfall, little trees, and festive red and green.</p></div>
+        <label class="theme-switch" aria-label="Turn Christmas theme on or off"><input type="checkbox" id="christmas-theme-toggle"><span class="theme-switch-track"></span></label>
+      </div>
+    </div>
+    <div class="settings-section">
+      <div class="settings-section-head"><h3>Home reminders</h3><span>Float in the background on Home</span></div>
+      <form class="reminder-form" id="reminder-form"><input class="field" id="reminder-input" type="text" maxlength="80" placeholder="Add a reminder" autocomplete="off" required><button class="add-button" type="submit" aria-label="Add reminder">+</button></form>
+      <div class="reminder-settings-list" id="reminder-settings-list"></div>
+    </div>
+    <div class="settings-section">
+      <div class="settings-section-head"><h3>Data</h3><span>Tracker export or full backup</span></div>
+      <div class="settings-actions"><button class="soft-button" id="export-csv">Export happiness · CSV</button><button class="soft-button" id="backup-json">Export full backup · JSON</button><button class="soft-button" id="import-json">Import backup · JSON</button></div>
+      <p class="settings-note">CSV contains only hourly happiness entries. A JSON backup includes assignments, notes, tasks, reminders, and tracker data.</p>
+      <input type="file" id="backup-file" accept="application/json,.json" hidden>
+    </div>
+    <div class="settings-warning"><span>Reset removes all tasks, tracker entries, assignments, reminders, and notes stored by this app.</span><button class="danger-button" id="reset-data">Reset all data</button></div>
+  </div>
+</div>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <script>
+    (() => {
+      'use strict';
+      const STORAGE_KEY = 'daywell-app-v1';
+      const $ = (selector, root = document) => root.querySelector(selector);
+      const $$ = (selector, root = document) => Array.from(root.querySelectorAll(selector));
+      const pad = n => String(n).padStart(2, '0');
+      const localDateKey = (date = new Date()) => `${date.getFullYear()}-${pad(date.getMonth()+1)}-${pad(date.getDate())}`;
+      const escapeHTML = value => String(value ?? '').replace(/[&<>"']/g, char => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
+      const safeNumber = (value, min, max, fallback) => {
+        const n = Number(value);
+        return Number.isFinite(n) ? Math.min(max, Math.max(min, Math.round(n))) : fallback;
+      };
+      const DEFAULT_REMINDERS = [
+        'get some excercise', 'study for math', 'memorize guitar neck', 'practice some guitar',
+        'practice some singing', 'watch a movie', 'time with family', 'go to sleep',
+        'read a book', 'research summer programs', 'english extra credit', 'knock out homework'
+      ];
+      const defaultData = () => ({ tasks: {}, happiness: {}, assignments: [], notes: [], reminders: [...DEFAULT_REMINDERS], homeTitle: 'Make this time count', christmasTheme: false });
+      let data = loadData();
+      let activeNoteId = null;
+      let toastTimer = null;
+
+      function loadData() {
+        try {
+          const raw = localStorage.getItem(STORAGE_KEY);
+          if (!raw) return defaultData();
+          const parsed = JSON.parse(raw);
+          return {
+            tasks: parsed.tasks && typeof parsed.tasks === 'object' ? parsed.tasks : {},
+            happiness: parsed.happiness && typeof parsed.happiness === 'object' ? parsed.happiness : {},
+            assignments: Array.isArray(parsed.assignments) ? parsed.assignments : [],
+            notes: Array.isArray(parsed.notes) ? parsed.notes : [],
+            reminders: Array.isArray(parsed.reminders) ? parsed.reminders.filter(item => typeof item === 'string' && item.trim()) : [...DEFAULT_REMINDERS],
+            homeTitle: typeof parsed.homeTitle === 'string' ? parsed.homeTitle : 'Make this time count',
+            christmasTheme: parsed.christmasTheme === true
+          };
+        } catch (error) {
+          console.warn('Could not read saved Daywell data:', error);
+          return defaultData();
+        }
+      }
+      function saveData() {
+        try {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+          return true;
+        } catch (error) {
+          showToast('Could not save. Export a backup and check browser storage.');
+          console.error(error);
+          return false;
+        }
+      }
+      function showToast(message) {
+        const toast = $('#toast');
+        toast.textContent = message;
+        toast.classList.add('show');
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => toast.classList.remove('show'), 2300);
+      }
+      function downloadFile(filename, content, mime) {
+        const blob = new Blob([content], { type: mime });
+        const url = URL.createObjectURL(blob);
+        const anchor = document.createElement('a');
+        anchor.href = url;
+        anchor.download = filename;
+        document.body.appendChild(anchor);
+        anchor.click();
+        anchor.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+      }
+      function formatShortDate(dateString) {
+        if (!dateString) return '';
+        const date = new Date(`${dateString}T12:00:00`);
+        return date.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+      }
+
+      // Navigation
+      $$('.nav button').forEach(button => button.addEventListener('click', () => switchView(button.dataset.view)));
+      let currentViewIndex = 0;
+      let currentView = 'home';
+      function switchView(view) {
+        const previousView = currentView;
+        const viewIndex = ['home', 'happiness', 'study', 'notes'].indexOf(view);
+        const direction = viewIndex >= currentViewIndex ? 1 : -1;
+        currentViewIndex = viewIndex;
+        currentView = view;
+        $('.nav').style.setProperty('--nav-index', Math.max(0, viewIndex));
+        $$('.nav button').forEach(button => {
+          const active = button.dataset.view === view;
+          button.classList.toggle('active', active);
+          if (active) button.setAttribute('aria-current', 'page'); else button.removeAttribute('aria-current');
+        });
+        $$('.view').forEach(section => {
+          const active = section.id === `view-${view}`;
+          section.style.setProperty('--view-shift', `${direction * 8}px`);
+          section.classList.toggle('active', active);
+        });
+        if (view === 'home' && previousView !== 'home') cycleHomeMessage();
+        if (view === 'happiness') renderHappiness();
+        if (view === 'study') renderAssignments();
+        if (view === 'notes') renderNotes();
+      }
+
+      // Home — vacation progress and user-managed floating reminders.
+      function updateDates() {
+        const now = new Date();
+        const start = new Date(2026, 11, 19, 0, 0, 0, 0);
+        const end = new Date(2027, 0, 4, 0, 0, 0, 0); // Jan 3 is the final full day.
+        const total = end - start;
+        const elapsed = Math.min(total, Math.max(0, now - start));
+        const pct = Math.round((elapsed / total) * 100);
+        $('#vacation-fill').style.width = `${pct}%`;
+        $('#vacation-percent').textContent = `${pct}%`;
+        $('#vacation-progress').setAttribute('aria-valuenow', String(pct));
+      }
+      function renderReminders() {
+        const cloud = $('#reminder-cloud');
+        const positions = [
+          [4, 12, 16, -2], [17, 27, 15, 1], [3, 47, 17, -1],
+          [14, 70, 17, 2], [8, 86, 16, -1], [31, 8, 15, 1],
+          [72, 10, 16, 1], [84, 27, 15, -2], [79, 49, 16, 1],
+          [85, 72, 15, -1], [67, 87, 17, 2], [43, 88, 15, -1]
+        ];
+        cloud.innerHTML = data.reminders.map((item, index) => {
+          const [left, top, width, tilt] = positions[index] || [6 + ((index * 17) % 86), index % 2 ? 5 : 88, 15, (index % 3) - 1];
+          const duration = 10 + (index % 5) * 1.7;
+          const delay = -((index * 1.3) % 9);
+          return `<span class="reminder" style="left:${left}%;top:${top}%;max-width:${width}%;--tilt:${tilt}deg;--duration:${duration}s;--delay:${delay}s">${escapeHTML(item)}</span>`;
+        }).join('');
+      }
+
+      const homeMessages = [
+        'Keep showing up.', 'Just keep pushing.', 'Small steps still count.',
+        'One thing at a time.', 'Progress over perfection.', 'Make today count.',
+        'Start where you are.', 'You are building momentum.'
+      ];
+      let homeMessageIndex = Math.floor(Math.random() * homeMessages.length);
+      $('#home-message').textContent = homeMessages[homeMessageIndex];
+      function cycleHomeMessage() {
+        if (homeMessages.length < 2) return;
+        let nextIndex = homeMessageIndex;
+        while (nextIndex === homeMessageIndex) nextIndex = Math.floor(Math.random() * homeMessages.length);
+        const message = $('#home-message');
+        message.classList.add('changing');
+        window.setTimeout(() => {
+          homeMessageIndex = nextIndex;
+          message.textContent = homeMessages[homeMessageIndex];
+          message.classList.remove('changing');
+        }, 220);
+      }
+
+      function renderHomeTitle() {
+        const title = $('#home-title');
+        const value = typeof data.homeTitle === 'string' ? data.homeTitle : 'Make this time count';
+        title.textContent = value;
+        title.hidden = !value.trim();
+      }
+      function saveHomeTitle() {
+        data.homeTitle = $('#home-title-setting').value.trim();
+        renderHomeTitle();
+        if (saveData()) showToast('Home title saved.');
+      }
+      $('#home-title-save').addEventListener('click', saveHomeTitle);
+      $('#home-title-form').addEventListener('submit', event => {
+        event.preventDefault();
+        saveHomeTitle();
+      });
+
+      // To-do list
+      const todoDate = $('#todo-date');
+      todoDate.value = localDateKey();
+      todoDate.addEventListener('change', renderTasks);
+      $('#todo-toggle').addEventListener('click', () => {
+        const drawer = $('#todo-drawer');
+        const open = drawer.hidden;
+        drawer.hidden = !open;
+        $('#todo-toggle').setAttribute('aria-expanded', String(open));
+        $('#todo-toggle').setAttribute('aria-label', open ? "Close today's list" : "Open today's list");
+        if (open) $('#todo-text').focus();
+      });
+      $('#todo-form').addEventListener('submit', event => {
+        event.preventDefault();
+        const text = $('#todo-text').value.trim();
+        if (!text) return;
+        const day = todoDate.value || localDateKey();
+        if (!Array.isArray(data.tasks[day])) data.tasks[day] = [];
+        data.tasks[day].push({ id: cryptoId(), text, time: $('#todo-time').value, done: false });
+        saveData();
+        $('#todo-text').value = '';
+        $('#todo-time').value = '';
+        renderTasks();
+      });
+      function renderTasks() {
+        const day = todoDate.value || localDateKey();
+        const tasks = Array.isArray(data.tasks[day]) ? data.tasks[day] : [];
+        const ordered = [...tasks].sort((a,b) => (a.time || '99:99').localeCompare(b.time || '99:99'));
+        const done = tasks.filter(task => task.done).length;
+        $('#todo-count').textContent = tasks.length ? `${done}/${tasks.length} done` : ''; 
+        const list = $('#todo-list');
+        if (!ordered.length) {
+          list.innerHTML = '<div class="empty-inline">Nothing on the list yet.</div>';
+          return;
+        }
+        list.innerHTML = ordered.map(task => `
+          <div class="task-item ${task.done ? 'done' : ''}" data-task-id="${escapeHTML(task.id)}">
+            <input class="task-check" type="checkbox" ${task.done ? 'checked' : ''} aria-label="Mark ${escapeHTML(task.text)} complete">
+            <span class="task-copy" title="${escapeHTML(task.text)}">${escapeHTML(task.text)}</span>
+            ${task.time ? `<span class="task-time">${escapeHTML(task.time)}</span>` : ''}
+            <button class="delete-mini" type="button" aria-label="Delete task">×</button>
+          </div>`).join('');
+        $$('.task-item', list).forEach(row => {
+          const task = tasks.find(item => item.id === row.dataset.taskId);
+          $('.task-check', row).addEventListener('change', event => { task.done = event.target.checked; saveData(); renderTasks(); });
+          $('.delete-mini', row).addEventListener('click', () => { data.tasks[day] = tasks.filter(item => item.id !== task.id); saveData(); renderTasks(); });
+        });
+      }
+
+      // Happiness tracker — one hour at a time, with a compact history.
+      const happinessDate = $('#happiness-date');
+      const hourPicker = $('#entry-hour');
+      const ratingPicker = $('#entry-rating');
+      const hourLabel = hour => {
+        const startHour = Number(hour);
+        const endHour = (startHour + 1) % 24;
+        const fmt = value => `${value % 12 || 12} ${value < 12 ? 'AM' : 'PM'}`;
+        return `${fmt(startHour)} – ${fmt(endHour)}`;
+      };
+      hourPicker.innerHTML = Array.from({ length: 24 }, (_, hour) => `<option value="${hour}">${hourLabel(hour)}</option>`).join('');
+      ratingPicker.innerHTML = Array.from({ length: 10 }, (_, index) => `<option value="${index + 1}">${index + 1} / 10</option>`).join('');
+      happinessDate.value = localDateKey();
+      hourPicker.value = String(new Date().getHours());
+      happinessDate.addEventListener('change', renderHappiness);
+      hourPicker.addEventListener('change', loadSelectedEntry);
+      function getDayEntries(day) {
+        if (!data.happiness[day] || typeof data.happiness[day] !== 'object') data.happiness[day] = {};
+        return data.happiness[day];
+      }
+      function renderHappiness() {
+        const day = happinessDate.value || localDateKey();
+        if (!hourPicker.value) hourPicker.value = String(new Date().getHours());
+        updateHappinessStats(day);
+        renderEntryHistory(day);
+        loadSelectedEntry();
+      }
+      function loadSelectedEntry() {
+        const day = happinessDate.value || localDateKey();
+        const hour = hourPicker.value;
+        const entry = getDayEntries(day)[hour] || {};
+        $('#activity-title').value = entry.title || '';
+        $('#activity-thoughts').value = entry.thoughts ?? entry.feeling ?? '';
+        ratingPicker.value = String(safeNumber(entry.happiness, 1, 10, 5));
+        $('#entry-save-status').textContent = entry.logged ? `Saved · ${hourLabel(hour)}` : 'Not logged yet';
+        $('#delete-entry').hidden = !entry.logged;
+        $$('.entry-chip', $('#entry-chip-list')).forEach(chip => chip.classList.toggle('active', chip.dataset.hour === String(hour)));
+      }
+      function updateHappinessStats(day) {
+        const entries = getDayEntries(day);
+        const logged = Object.entries(entries).filter(([, entry]) => entry && entry.logged);
+        const ratings = logged.map(([, entry]) => Number(entry.happiness)).filter(Number.isFinite);
+        $('#hours-logged').textContent = `${logged.length} / 24`;
+        $('#average-happiness').textContent = ratings.length ? (ratings.reduce((a,b) => a+b, 0) / ratings.length).toFixed(1) : '—';
+        if (ratings.length) {
+          const max = Math.max(...ratings);
+          const best = logged.filter(([, entry]) => Number(entry.happiness) === max).sort((a,b) => Number(a[0])-Number(b[0]))[0];
+          $('#highest-hour').textContent = `${pad(Number(best[0]))}:00`;
+          const title = best[1].title || best[1].feeling || '';
+          $('#highest-feeling').textContent = title ? `· ${title}` : `· ${max}/10`;
+        } else {
+          $('#highest-hour').textContent = '—';
+          $('#highest-feeling').textContent = 'No entries yet';
+        }
+      }
+      function renderEntryHistory(day) {
+        const entries = getDayEntries(day);
+        const logged = Object.entries(entries).filter(([, entry]) => entry && entry.logged).sort((a,b) => Number(a[0])-Number(b[0]));
+        $('#history-count').textContent = `${logged.length} of 24`;
+        $('#entry-chip-list').innerHTML = logged.length ? logged.map(([hour, entry]) => {
+          const title = entry.title || entry.feeling || 'Logged';
+          return `<button class="entry-chip ${hour === hourPicker.value ? 'active' : ''}" type="button" data-hour="${escapeHTML(hour)}"><strong>${hourLabel(hour)}</strong><span>${safeNumber(entry.happiness,1,10,5)}/10 · ${escapeHTML(title.slice(0,22))}${title.length > 22 ? '…' : ''}</span></button>`;
+        }).join('') : '<div class="empty-inline">No hours logged for this day.</div>';
+        $$('.entry-chip', $('#entry-chip-list')).forEach(button => button.addEventListener('click', () => {
+          hourPicker.value = button.dataset.hour;
+          loadSelectedEntry();
+        }));
+      }
+      $('#save-entry').addEventListener('click', () => {
+        const day = happinessDate.value || localDateKey();
+        const hour = hourPicker.value;
+        const entries = getDayEntries(day);
+        const entry = entries[hour] || {};
+        entry.title = $('#activity-title').value.trim();
+        entry.thoughts = $('#activity-thoughts').value.trim();
+        entry.happiness = safeNumber(ratingPicker.value, 1, 10, 5);
+        entry.logged = true;
+        entry.updatedAt = new Date().toISOString();
+        delete entry.feeling;
+        entries[hour] = entry;
+        saveData();
+        updateHappinessStats(day);
+        renderEntryHistory(day);
+        $('#entry-save-status').textContent = `Saved · ${hourLabel(hour)}`;
+        $('#delete-entry').hidden = false;
+        showToast('Hour saved.');
+      });
+      $('#delete-entry').addEventListener('click', () => {
+        const day = happinessDate.value || localDateKey();
+        const hour = hourPicker.value;
+        const entries = getDayEntries(day);
+        if (!entries[hour] || !entries[hour].logged) return;
+        delete entries[hour];
+        saveData();
+        renderHappiness();
+        showToast('Hour deleted.');
+      });
+      $('#export-csv').addEventListener('click', () => {
+        const rows = [['date','hour_start','hour_end','activity_title','thoughts','happiness_1_to_10','last_updated']];
+        Object.keys(data.happiness).sort().forEach(day => {
+          const entries = data.happiness[day] || {};
+          Object.keys(entries).map(Number).sort((a,b) => a-b).forEach(hour => {
+            const entry = entries[String(hour)];
+            if (!entry || !entry.logged) return;
+            rows.push([day, `${pad(hour)}:00`, `${pad((hour+1)%24)}:00`, entry.title || '', entry.thoughts ?? entry.feeling ?? '', entry.happiness ?? '', entry.updatedAt || '']);
+          });
+        });
+        if (rows.length === 1) { showToast('No logged hours to export yet.'); return; }
+        const csv = rows.map(row => row.map(value => `"${String(value).replace(/"/g, '""')}"`).join(',')).join('\r\n');
+        downloadFile(`daywell-happiness-${localDateKey()}.csv`, '\ufeff' + csv, 'text/csv;charset=utf-8');
+        showToast('Happiness log exported.');
+      });
+
+      // Study assignments — explicit add action with keyboard and touch support.
+      const assignmentModal = $('#assignment-modal');
+      const assignmentForm = $('#assignment-form');
+      const stepPicker = $('#assignment-steps');
+      const assignmentTitle = $('#assignment-title');
+      stepPicker.innerHTML = Array.from({ length: 100 }, (_, index) => `<option value="${index + 1}">${index + 1} ${index === 0 ? 'step' : 'steps'}</option>`).join('');
+      stepPicker.value = '10';
+      const closeAssignmentModal = () => {
+        assignmentModal.classList.remove('open');
+        assignmentModal.setAttribute('aria-hidden', 'true');
+      };
+      const openAssignmentModal = () => {
+        assignmentModal.classList.add('open');
+        assignmentModal.setAttribute('aria-hidden', 'false');
+        window.setTimeout(() => assignmentTitle.focus(), 60);
+      };
+      $('#add-assignment-open').addEventListener('click', event => { event.preventDefault(); openAssignmentModal(); });
+      $('#assignment-close').addEventListener('click', closeAssignmentModal);
+      $('#assignment-cancel').addEventListener('click', closeAssignmentModal);
+      assignmentModal.addEventListener('click', event => { if (event.target === assignmentModal) closeAssignmentModal(); });
+      function createAssignment() {
+        const title = assignmentTitle.value.trim();
+        const steps = safeNumber(stepPicker.value, 1, 100, 10);
+        if (!title) {
+          assignmentTitle.focus();
+          showToast('Add an assignment name first.');
+          return;
+        }
+        try {
+          data.assignments.unshift({ id: cryptoId(), title, steps, completed: 0, createdAt: new Date().toISOString() });
+          saveData();
+          assignmentTitle.value = '';
+          stepPicker.value = '10';
+          closeAssignmentModal();
+          renderAssignments();
+          showToast('Assignment added.');
+        } catch (error) {
+          console.error('Could not add assignment:', error);
+          showToast('Could not add assignment. Please try again.');
+        }
+      }
+      assignmentForm.addEventListener('submit', event => { event.preventDefault(); createAssignment(); });
+      $('#assignment-save').addEventListener('click', createAssignment);
+
+      function renderAssignments() {
+        const list = $('#assignment-list');
+        const assignments = data.assignments;
+        if (!assignments.length) {
+          list.innerHTML = '<div class="empty-large">Nothing here yet.</div>';
+          return;
+        }
+        list.innerHTML = assignments.map((item, index) => {
+          const steps = safeNumber(item.steps, 1, 10000, 1);
+          const completed = safeNumber(item.completed, 0, steps, 0);
+          const pct = Math.round(completed / steps * 100);
+          return `<article class="assignment-card" data-assignment-id="${escapeHTML(item.id || '')}">
+            <div class="assignment-top"><div class="assignment-name">${escapeHTML(item.title)}</div><div class="assignment-actions"><span class="assignment-percent">${pct}%</span><button class="tiny-action delete-assignment" data-assignment-index="${index}" type="button" aria-label="Remove ${escapeHTML(item.title)}">remove</button></div></div>
+            <div class="assignment-progress-meta"><span>Progress</span><strong class="step-count">${completed} of ${steps} steps</strong></div>
+            <input class="assignment-range" type="range" min="0" max="${steps}" step="1" value="${completed}" style="--progress:${pct}%" aria-label="Progress for ${escapeHTML(item.title)}">
+          </article>`;
+        }).join('');
+        $$('.assignment-card', list).forEach(card => {
+          const itemIndex = Number($('.delete-assignment', card).dataset.assignmentIndex);
+          const item = assignments[itemIndex];
+          const slider = $('.assignment-range', card);
+          const updateVisual = () => {
+            const completed = Number(slider.value);
+            const pct = Math.round(completed / Number(item.steps) * 100);
+            $('.assignment-percent', card).textContent = `${pct}%`;
+            $('.step-count', card).textContent = `${completed} of ${item.steps} steps`;
+            slider.style.setProperty('--progress', `${pct}%`);
+          };
+          slider.addEventListener('input', updateVisual);
+          slider.addEventListener('change', () => {
+            item.completed = safeNumber(slider.value, 0, item.steps, 0);
+            saveData();
+            updateVisual();
+          });
+          $('.delete-assignment', card).addEventListener('click', event => {
+            event.preventDefault();
+            event.stopPropagation();
+            const index = Number(event.currentTarget.dataset.assignmentIndex);
+            if (!Number.isInteger(index) || index < 0 || index >= data.assignments.length) return;
+            data.assignments.splice(index, 1);
+            saveData();
+            renderAssignments();
+            showToast('Assignment removed.');
+          });
+        });
+      }
+
+      // Notes
+      function renderNotes() {
+        const query = ($('#note-search').value || '').trim().toLowerCase();
+        const filtered = [...data.notes].sort((a,b) => (b.updatedAt || '').localeCompare(a.updatedAt || '')).filter(note => `${note.title || ''} ${note.body || ''}`.toLowerCase().includes(query));
+        const list = $('#note-list');
+        if (!filtered.length) {
+          list.innerHTML = '<div class="empty-inline">No notes here.</div>';
+        } else {
+          list.innerHTML = filtered.map(note => `<button class="note-list-item ${note.id === activeNoteId ? 'active' : ''}" data-note-id="${escapeHTML(note.id)}"><div class="note-list-title">${escapeHTML(note.title || 'New note')}</div><div class="note-list-preview">${escapeHTML((note.body || '').replace(/\s+/g,' ').slice(0,72) || 'No additional text')}</div><div class="note-list-date">${formatShortDate((note.updatedAt || '').slice(0,10))}</div></button>`).join('');
+          $$('.note-list-item', list).forEach(button => button.addEventListener('click', () => selectNote(button.dataset.noteId)));
+        }
+        renderNoteEditor();
+      }
+      function selectNote(id) { activeNoteId = id; renderNotes(); }
+      function renderNoteEditor() {
+        const note = data.notes.find(item => item.id === activeNoteId);
+        const editor = $('#note-editor');
+        if (!note) {
+          editor.innerHTML = '<div class="notes-empty">Your notes will appear here.<br>Use the plus button to start a note.</div>';
+          return;
+        }
+        editor.innerHTML = `<div class="note-editor-top"><span id="note-updated">${note.updatedAt ? `Edited ${new Date(note.updatedAt).toLocaleString(undefined,{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'})}` : 'New note'}</span><button class="note-delete" id="delete-note">Delete note</button></div><input class="note-editor-title" id="editor-title" maxlength="120" placeholder="Title" value="${escapeHTML(note.title || '')}"><textarea class="note-body" id="editor-body" placeholder="Start writing…">${escapeHTML(note.body || '')}</textarea><div class="note-editor-foot"><span>Saved automatically</span><span id="note-word-count">${wordCount(note.body || '')} words</span></div>`;
+        const title = $('#editor-title');
+        const body = $('#editor-body');
+        let saveTimer;
+        const saveNote = () => {
+          note.title = title.value;
+          note.body = body.value;
+          note.updatedAt = new Date().toISOString();
+          saveData();
+          $('#note-word-count').textContent = `${wordCount(note.body)} words`;
+          $('#note-updated').textContent = `Edited ${new Date(note.updatedAt).toLocaleTimeString(undefined,{hour:'numeric',minute:'2-digit'})}`;
+          renderNoteListOnly();
+        };
+        [title, body].forEach(field => field.addEventListener('input', () => {
+          clearTimeout(saveTimer);
+          saveTimer = setTimeout(saveNote, 250);
+        }));
+        $('#delete-note').type = 'button';
+        $('#delete-note').addEventListener('click', event => {
+          // Delete directly rather than relying on a browser confirm dialog,
+          // which can be suppressed in iPad home-screen/web-view contexts.
+          event.preventDefault();
+          event.stopPropagation();
+          clearTimeout(saveTimer);
+          note.title = title.value;
+          note.body = body.value;
+          data.notes = data.notes.filter(item => item.id !== note.id);
+          activeNoteId = data.notes[0]?.id || null;
+          saveData();
+          renderNotes();
+          showToast('Note deleted.');
+        });
+      }
+      function renderNoteListOnly() {
+        const focused = document.activeElement;
+        const start = focused && typeof focused.selectionStart === 'number' ? focused.selectionStart : null;
+        const query = ($('#note-search').value || '').trim().toLowerCase();
+        const filtered = [...data.notes].sort((a,b) => (b.updatedAt || '').localeCompare(a.updatedAt || '')).filter(note => `${note.title || ''} ${note.body || ''}`.toLowerCase().includes(query));
+        $('#note-list').innerHTML = filtered.length ? filtered.map(note => `<button class="note-list-item ${note.id === activeNoteId ? 'active' : ''}" data-note-id="${escapeHTML(note.id)}"><div class="note-list-title">${escapeHTML(note.title || 'New note')}</div><div class="note-list-preview">${escapeHTML((note.body || '').replace(/\s+/g,' ').slice(0,72) || 'No additional text')}</div><div class="note-list-date">${formatShortDate((note.updatedAt || '').slice(0,10))}</div></button>`).join('') : '<div class="empty-inline">No notes here.</div>';
+        $$('.note-list-item', $('#note-list')).forEach(button => button.addEventListener('click', () => selectNote(button.dataset.noteId)));
+      }
+      function wordCount(text) { return text.trim() ? text.trim().split(/\s+/).length : 0; }
+      $('#new-note').addEventListener('click', () => {
+        const note = { id: cryptoId(), title: '', body: '', updatedAt: new Date().toISOString() };
+        data.notes.unshift(note);
+        activeNoteId = note.id;
+        saveData(); renderNotes(); $('#editor-title')?.focus();
+      });
+      $('#note-search').addEventListener('input', renderNotes);
+
+      // Settings — reminder list and data portability.
+      function renderReminderSettings() {
+        const list = $('#reminder-settings-list');
+        list.innerHTML = data.reminders.map((reminder, index) => `<div class="reminder-setting-item"><span>${escapeHTML(reminder)}</span><button class="reminder-remove" type="button" data-reminder-index="${index}" aria-label="Remove ${escapeHTML(reminder)}">×</button></div>`).join('') || '<div class="empty-inline">No home reminders yet.</div>';
+        $$('.reminder-remove', list).forEach(button => button.addEventListener('click', () => {
+          const index = Number(button.dataset.reminderIndex);
+          data.reminders.splice(index, 1);
+          saveData();
+          renderReminderSettings();
+          renderReminders();
+        }));
+      }
+      $('#reminder-form').addEventListener('submit', event => {
+        event.preventDefault();
+        const input = $('#reminder-input');
+        const value = input.value.trim();
+        if (!value) return;
+        if (data.reminders.some(item => item.toLocaleLowerCase() === value.toLocaleLowerCase())) { showToast('That reminder is already on the home screen.'); return; }
+        data.reminders.push(value);
+        saveData();
+        input.value = '';
+        renderReminderSettings();
+        renderReminders();
+      });
+      $('#settings-open').addEventListener('click', () => { renderReminderSettings(); $('#home-title-setting').value = data.homeTitle || ''; $('#christmas-theme-toggle').checked = data.christmasTheme === true; $('#settings-modal').classList.add('open'); });
+      function applyChristmasTheme() { document.body.classList.toggle('christmas-theme', data.christmasTheme === true); }
+      $('#christmas-theme-toggle').addEventListener('change', event => { data.christmasTheme = event.target.checked; saveData(); applyChristmasTheme(); showToast(data.christmasTheme ? 'Christmas theme on.' : 'Christmas theme off.'); });
+      $('#settings-close').addEventListener('click', () => $('#settings-modal').classList.remove('open'));
+      $('#settings-modal').addEventListener('click', event => { if (event.target.id === 'settings-modal') $('#settings-modal').classList.remove('open'); });
+      $('#backup-json').addEventListener('click', () => {
+        downloadFile(`daywell-backup-${localDateKey()}.json`, JSON.stringify({ app: 'Daywell', version: 1, exportedAt: new Date().toISOString(), data }, null, 2), 'application/json');
+        showToast('Full backup exported.');
+      });
+      $('#import-json').addEventListener('click', () => $('#backup-file').click());
+      $('#backup-file').addEventListener('change', async event => {
+        const file = event.target.files?.[0];
+        if (!file) return;
+        try {
+          const parsed = JSON.parse(await file.text());
+          const incoming = parsed.data || parsed;
+          if (!incoming || typeof incoming !== 'object' || !Array.isArray(incoming.assignments) || !Array.isArray(incoming.notes) || typeof incoming.happiness !== 'object' || typeof incoming.tasks !== 'object') throw new Error('This file does not look like a Daywell backup.');
+          if (!confirm('Import this backup and replace the data currently in this app?')) return;
+          data = { tasks: incoming.tasks, happiness: incoming.happiness, assignments: incoming.assignments, notes: incoming.notes, reminders: Array.isArray(incoming.reminders) ? incoming.reminders : [...DEFAULT_REMINDERS], homeTitle: typeof incoming.homeTitle === 'string' ? incoming.homeTitle : 'Make this time count', christmasTheme: incoming.christmasTheme === true };
+          activeNoteId = null;
+          saveData();
+          renderTasks(); renderHappiness(); renderAssignments(); renderNotes(); renderReminders(); renderReminderSettings(); renderHomeTitle(); applyChristmasTheme();
+          showToast('Backup imported.');
+        } catch (error) { alert(`Could not import backup: ${error.message}`); }
+        finally { event.target.value = ''; }
+      });
+      $('#reset-data').addEventListener('click', () => {
+        if (!confirm('This permanently deletes all Daywell data stored in this browser. Export a backup first if you may need it. Continue?')) return;
+        data = defaultData(); activeNoteId = null; saveData();
+        renderTasks(); renderHappiness(); renderAssignments(); renderNotes(); renderReminders(); renderReminderSettings(); renderHomeTitle(); applyChristmasTheme();
+        $('#settings-modal').classList.remove('open');
+        showToast('App data reset.');
+      });
+
+      function cryptoId() {
+        if (window.crypto && typeof window.crypto.randomUUID === 'function') return window.crypto.randomUUID();
+        return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2,10)}`;
+      }
+      updateDates();
+      applyChristmasTheme();
+      renderHomeTitle();
+      renderReminders();
+      renderTasks();
+      renderHappiness();
+      renderAssignments();
+      renderNotes();
+    })();
+  </script>
+</body>
+</html>
